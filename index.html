@@ -86,6 +86,8 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .chart{display:flex;align-items:flex-end;justify-content:space-between;height:170px;margin-top:14px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;flex:1}
 .col .val{font-size:11px;font-weight:700;color:var(--muted)}.col .bar{width:60%;max-width:30px;border-radius:8px 8px 3px 3px}
+.dl i{display:block;font-style:normal;font-size:10px;font-weight:700;opacity:.8}.dl b{display:block;font-size:12.5px;font-weight:800;color:var(--text)}.dl.now b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.cols.dn div{font-size:9px}.cols.dn .dl i{font-size:8.5px}.cols.dn .dl b{font-size:10px}.chart.dn .val{font-size:9px}
 .cols{display:flex;justify-content:space-between;margin-top:6px}.cols div{flex:1;text-align:center;font-size:11px;font-weight:700;color:var(--muted)}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
 .card{background:var(--surface);border-radius:16px;padding:14px}.card b{font-size:21px;font-weight:800;display:block;font-variant-numeric:tabular-nums}.card span{font-size:12px;color:var(--muted);display:block;margin-top:2px}
@@ -135,7 +137,7 @@ var KEY = (function(){
   try{ if(k) localStorage.setItem('op_key',k); else k=localStorage.getItem('op_key'); }catch(e){}
   return k||'';
 })();
-var S = { tab:'today', who:null, pref:'auto', when:null, sheet:null, D:null, busy:false, extra:{}, trendTab:'feeds', loadedDays:0, lastErr:null, hf:'all', hdays:3, histFail:false };
+var S = { tab:'today', who:null, pref:'auto', when:null, sheet:null, D:null, busy:false, extra:{}, trendTab:'feeds', loadedDays:0, lastErr:null, hf:'all', hdays:3, histFail:false, trendN:7, trendCache:{}, trendLoading:false };
 var D = null, toastT = null, undoRef = null;
 
 function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } }
@@ -449,29 +451,46 @@ function histHtml(){
 }
 
 /* ---------- Trends ---------- */
+function trendsT(){ return S.trendN===7?D.trends:(S.trendCache[S.trendN]||null); }
+function dayLbl(d,i,n,dense){
+  var dn=+d.date.slice(8,10), last=i===n-1, show=!dense||last||(n-1-i)%5===0;
+  if(!show) return '<div></div>';
+  return '<div class="dl'+(last?' now':'')+'"><i>'+(dense?'':d.wd.slice(0,3))+'</i><b>'+dn+'</b></div>';
+}
+function rangeText(T){
+  var a=T[0].date, b=T[T.length-1].date, mo=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var fa=(+a.slice(8,10))+' '+mo[+a.slice(5,7)-1], fb=(+b.slice(8,10))+' '+mo[+b.slice(5,7)-1];
+  return fa+' – '+fb;
+}
 function trendsHtml(){
-  var T=D.trends, tt=S.trendTab, labels=T.map(function(d,i){ return i===6?'Today':d.wd.charAt(0); });
+  var T=trendsT(), tt=S.trendTab, N=S.trendN;
+  var rng='<div class="hbar" style="margin-top:10px" role="group" aria-label="How many days">'+[7,14,30].map(function(n){ return '<button class="fchip'+(N===n?' on':'')+'" data-act="tdays" data-v="'+n+'">'+n+' days</button>'; }).join('')+'</div>';
+  var tabs=[['feeds','Feeds'],['diapers','Diapers'],['sleep','Sleep'],['weight','Weight']].map(function(t){ return '<button class="'+(tt===t[0]?'on':'')+'" data-act="ttab" data-v="'+t[0]+'">'+t[1]+'</button>'; }).join('');
+  if(!T){
+    return '<header><div><h1>Trends</h1><div class="sub">Last '+N+' days</div></div></header><div class="sec"><div class="seg">'+tabs+'</div>'+rng+'<div class="msg">'+(S.trendLoading?'Loading…':'Couldn’t load that range. Tap it again to retry.')+'</div></div>';
+  }
+  var n=T.length, L=n-1, dense=n>14, mid=n>7;
   var body='', cards='';
   function bars(vals,fmt,colors){
     var mx=Math.max.apply(null,vals.concat([1]));
-    var h='<div class="chart">'+vals.map(function(v,i){ return '<div class="col"><span class="val">'+fmt(v,i)+'</span><div class="bar" style="height:'+Math.max(v>0?4:0,Math.round(v/mx*120))+'px;background:'+(i===6?colors[0]:colors[1])+'"></div></div>'; }).join('')+'</div>';
-    h+='<div class="cols">'+labels.map(function(l){return '<div>'+l+'</div>';}).join('')+'</div>';
+    var h='<div class="chart'+(mid?' dn':'')+'">'+vals.map(function(v,i){ return '<div class="col"><span class="val">'+(dense?'':fmt(v,i))+'</span><div class="bar" style="height:'+Math.max(v>0?4:0,Math.round(v/mx*120))+'px;background:'+(i===L?colors[0]:colors[1])+'"></div></div>'; }).join('')+'</div>';
+    h+='<div class="cols'+(mid?' dn':'')+'">'+T.map(function(d,i){return dayLbl(d,i,n,dense);}).join('')+'</div>';
     return h;
   }
   var avg=function(a){ return a.reduce(function(x,y){return x+y;},0)/a.length; };
   if(tt==='feeds'){
     var ml=T.map(function(d){return d.bottleMl;});
     body='<div class="cap">BOTTLE MILK PER DAY (ML)</div>'+bars(ml,function(v){return v||'';},['var(--feed)','var(--bar)']);
-    body+='<div class="cols" style="margin-top:2px">'+T.map(function(d){return '<div>'+(d.nursMin?d.nursMin+'m':'')+'</div>';}).join('')+'</div><div class="sub" style="text-align:center;margin-top:4px">Small numbers under each day = minutes nursing</div>';
-    cards='<div class="card"><b>'+Math.round(avg(ml.slice(0,6)))+' ml</b><span>Average per day (before today)</span></div><div class="card"><b>'+dur(avgGap())+'</b><span>Typical gap between feeds</span></div>';
+    if(!dense) body+='<div class="cols'+(mid?' dn':'')+'" style="margin-top:2px">'+T.map(function(d){return '<div>'+(d.nursMin?d.nursMin+'m':'')+'</div>';}).join('')+'</div><div class="sub" style="text-align:center;margin-top:4px">Small numbers under each day = minutes nursing</div>';
+    cards='<div class="card"><b>'+Math.round(avg(ml.slice(0,L)))+' ml</b><span>Average per day (before today)</span></div><div class="card"><b>'+dur(avgGap())+'</b><span>Typical gap between feeds</span></div>';
   } else if(tt==='diapers'){
     var cnt=T.map(function(d){return d.pee+d.poo;});
     body='<div class="cap">DIAPER CHANGES PER DAY</div>'+bars(cnt,function(v){return v||'';},['var(--diaper)','var(--bar)']);
-    cards='<div class="card"><b>'+avg(T.slice(0,6).map(function(d){return d.pee;})).toFixed(1)+'</b><span>Pees per day (avg)</span></div><div class="card"><b>'+avg(T.slice(0,6).map(function(d){return d.poo;})).toFixed(1)+'</b><span>Poos per day (avg)</span></div>';
+    cards='<div class="card"><b>'+avg(T.slice(0,L).map(function(d){return d.pee;})).toFixed(1)+'</b><span>Pees per day (avg)</span></div><div class="card"><b>'+avg(T.slice(0,L).map(function(d){return d.poo;})).toFixed(1)+'</b><span>Poos per day (avg)</span></div>';
   } else if(tt==='sleep'){
     var hrs=T.map(function(d){return Math.round(d.sleepMin/6)/10;});
     body='<div class="cap">SLEEP PER DAY (HOURS)</div>'+bars(hrs,function(v){return v||'';},['var(--sleep)','var(--bar)']);
-    cards='<div class="card"><b>'+avg(hrs.slice(0,6)).toFixed(1)+' h</b><span>Average per day (before today)</span></div><div class="card"><b>'+hrs[6]+' h</b><span>Today so far</span></div>';
+    cards='<div class="card"><b>'+avg(hrs.slice(0,L)).toFixed(1)+' h</b><span>Average per day (before today)</span></div><div class="card"><b>'+hrs[L]+' h</b><span>Today so far</span></div>';
   } else {
     var W=D.weights;
     if(!W.length) body='<div class="msg">No weights logged yet. Add one from More → Weight.</div>';
@@ -483,8 +502,7 @@ function trendsHtml(){
       cards='<div class="card"><b>'+last.kg+' kg</b><span>Latest ('+last.date.slice(5)+')</span></div><div class="card"><b>'+(W.length>1?((last.kg-first.kg>=0?'+':'')+(Math.round((last.kg-first.kg)*100)/100)+' kg'):'—')+'</b><span>Since '+first.date.slice(5)+'</span></div>';
     }
   }
-  var tabs=[['feeds','Feeds'],['diapers','Diapers'],['sleep','Sleep'],['weight','Weight']].map(function(t){ return '<button class="'+(tt===t[0]?'on':'')+'" data-act="ttab" data-v="'+t[0]+'">'+t[1]+'</button>'; }).join('');
-  return '<header><div><h1>Trends</h1><div class="sub">Last 7 days</div></div></header><div class="sec"><div class="seg">'+tabs+'</div>'+body+'<div class="cards">'+cards+'</div></div>';
+  return '<header><div><h1>Trends</h1><div class="sub">'+(tt==='weight'?'Weight over time':'Last '+N+' days · '+rangeText(T))+'</div></div></header><div class="sec"><div class="seg">'+tabs+'</div>'+(tt==='weight'?'':rng)+body+'<div class="cards">'+cards+'</div></div>';
 }
 
 /* ---------- Sheets ---------- */
@@ -651,7 +669,7 @@ function logKind(p,msgText){
 
 /* ---------- events ---------- */
 var A = {
-  tab:function(el){ S.tab=el.dataset.v; render(); },
+  tab:function(el){ S.tab=el.dataset.v; if(S.tab==='trends'){ S.trendCache={}; if(S.trendN!==7){ A.tdays({dataset:{v:S.trendN}}); return; } } render(); },
   theme:function(){ S.pref=S.pref==='auto'?'day':S.pref==='day'?'night':'auto'; store('op_theme',S.pref); render(); },
   who:function(el){ S.who=el.dataset.v; store('op_who',S.who); if(S.sheet&&S.sheet.type==='who') closeSheet(); render(); },
   quick:function(el){ logKind({kind:'diaper',what:el.dataset.v}); },
@@ -709,6 +727,13 @@ var A = {
   ttab:function(el){ S.trendTab=el.dataset.v; render(); },
   retry:function(){ S.lastErr=null; render(); refresh(); },
   'more-days':function(){ S.histFail=false; S.loadedDays++; render(); },
+  tdays:function(el){
+    var n=+el.dataset.v; S.trendN=n; render();
+    if(n===7||S.trendCache[n]||S.trendLoading) return;
+    S.trendLoading=true; render();
+    call('appTrends',n).then(function(r){ S.trendLoading=false; if(r&&r.ok) S.trendCache[n]=r.trends; else toast((r&&r.error)||'Couldn’t load trends',true); render(); })
+      .catch(function(){ S.trendLoading=false; toast('Couldn’t load trends',true); render(); });
+  },
   hf:function(el){ S.hf=el.dataset.v; S.histFail=false; render(); },
   hdays:function(el){ S.hdays=+el.dataset.v; S.loadedDays=0; S.histFail=false; render(); }
 };
