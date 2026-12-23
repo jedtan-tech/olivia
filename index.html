@@ -24,8 +24,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-famil
 button{font-family:inherit;cursor:pointer;color:inherit}
 button:focus-visible,input:focus-visible{outline:2px solid var(--diaper);outline-offset:2px}
 #app{display:flex;flex-direction:column;height:100%;max-width:520px;margin:0 auto;position:relative}
-#main{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding-bottom:28px;-webkit-overflow-scrolling:touch}
-header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 18px) 20px 0 20px}
+#main{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding-bottom:10px;-webkit-overflow-scrolling:touch}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 20px 0 20px}
 h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .sub{font-size:13px;color:var(--muted);margin-top:2px}
 .hr{display:flex;align-items:center;gap:8px}
@@ -33,12 +33,12 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .av{width:40px;height:40px;border-radius:50%;border:2px solid transparent;background:var(--surface);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center}
 .av.on{border-color:var(--text)}
 .ringwrap{display:flex;flex-direction:column;align-items:center;padding:0 20px}
-.ring{position:relative;width:300px;height:292px;margin-top:6px}
-.ring svg{position:absolute;left:0;top:-4px}
-.ctr{position:absolute;left:50%;top:142px;transform:translate(-50%,-50%);text-align:center;width:150px}
-.ctr .l{font-size:11px;letter-spacing:1.6px;font-weight:700;color:var(--muted)}
-.ctr .v{font-size:38px;font-weight:800;letter-spacing:-1px;line-height:1.1;margin-top:2px;font-variant-numeric:tabular-nums}
-.ctr .n{font-size:12px;font-weight:700;color:var(--next);margin-top:4px}
+.ring{position:relative;width:calc(300px*var(--s,1));height:calc(292px*var(--s,1));margin-top:4px}
+.ring svg{position:absolute;left:0;top:calc(-4px*var(--s,1));width:calc(300px*var(--s,1));height:calc(300px*var(--s,1))}
+.ctr{position:absolute;left:50%;top:calc(142px*var(--s,1));transform:translate(-50%,-50%);text-align:center;width:calc(200px*var(--s,1))}
+.ctr .l{font-size:max(9px,calc(11px*var(--s,1)));letter-spacing:1.6px;font-weight:700;color:var(--muted)}
+.ctr .v{font-size:calc(38px*var(--s,1));font-weight:800;letter-spacing:-1px;line-height:1.1;margin-top:2px;font-variant-numeric:tabular-nums}
+.ctr .n{white-space:nowrap;font-size:max(10px,calc(12px*var(--s,1)));font-weight:700;color:var(--next);margin-top:4px}
 .legend{display:flex;gap:16px;font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
 .legend i{display:inline-block;vertical-align:middle;margin-right:6px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 20px 0 20px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -485,6 +485,15 @@ function toast(msg,isErr,withUndo){
 }
 
 /* ---------- render ---------- */
+function fitRing(){
+  var m=$('main'); if(!m) return;
+  m.style.setProperty('--s',1);
+  if(S.tab!=='today'||!D) return;
+  var over=m.scrollHeight-m.clientHeight;
+  if(over>0) m.style.setProperty('--s',Math.max(.56,(292-over)/292).toFixed(3));
+}
+window.addEventListener('resize',function(){ fitRing(); });
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){ fitRing(); });
 function render(){
   applyTheme();
   var m=$('main');
@@ -496,6 +505,7 @@ function render(){
   m.innerHTML = S.tab==='today'?todayHtml():S.tab==='history'?histHtml():trendsHtml();
   m.scrollTop=sc;
   $('tabs').innerHTML=[['today','Today',IC.today],['history','History',IC.hist],['trends','Trends',IC.trend]].map(function(t){return '<button class="tab'+(S.tab===t[0]?' on':'')+'" data-act="tab" data-v="'+t[0]+'">'+t[2]+t[1]+'</button>';}).join('');
+  fitRing();
   if(S.who==null && !S.sheet){ openSheet('who'); }
   if(S.sheet && S.sheet.type==='timer' && !D.timers.nursing) { closeSheet(); }
 }
@@ -622,7 +632,7 @@ refresh();
 
 /* ---------- install hint + service worker ---------- */
 (function(){
-  try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){}); }catch(e){}
+  try{ if('serviceWorker' in navigator){ var hadCtl=!!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange',function(){ if(hadCtl&&!window.__rl){ window.__rl=1; location.reload(); } }); navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){}); } }catch(e){}
   try{
     var ua=navigator.userAgent||'', ios=/iPhone|iPad|iPod/.test(ua), standalone=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
     if(!ios||standalone||store('op_hint')==='1') return;
