@@ -528,7 +528,7 @@ function sheetHtml(){
       '<button class="go" data-act="savetargets">Save targets</button>';
   }
   if(sh.type==='more'){
-    return h+'<h2 class="sh-h">More</h2><p class="sh-s">&nbsp;</p><div class="two"><button class="sidebtn" data-act="open" data-v="weight">Weight</button><button class="sidebtn" data-act="open" data-v="vaccine">Vaccine</button><button class="sidebtn" data-act="open" data-v="pastsleep">Past sleep</button><button class="sidebtn" data-act="open" data-v="targets">Targets</button>'+(D.sheetUrl?'<a class="sidebtn" style="text-decoration:none;color:inherit" href="'+esc(D.sheetUrl)+'" target="_blank" rel="noopener">Open the sheet</a>':'')+'</div>';
+    return h+'<h2 class="sh-h">More</h2><p class="sh-s">&nbsp;</p><div class="two"><button class="sidebtn" data-act="open" data-v="feed">Log a feed</button><button class="sidebtn" data-act="open" data-v="weight">Weight</button><button class="sidebtn" data-act="open" data-v="vaccine">Vaccine</button><button class="sidebtn" data-act="open" data-v="pastsleep">Past sleep</button><button class="sidebtn" data-act="open" data-v="targets">Targets</button>'+(D.sheetUrl?'<a class="sidebtn" style="text-decoration:none;color:inherit" href="'+esc(D.sheetUrl)+'" target="_blank" rel="noopener">Open the sheet</a>':'')+'</div>';
   }
   if(sh.type==='detail'){
     var e=sh.e, x=descr(e), f='';
