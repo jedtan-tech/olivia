@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Olivia</title>
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -144,6 +143,7 @@ function call(fn){
     return r;
   }).catch(function(e){ clearTimeout(t); if(e&&e.name==='AbortError') throw new Error('Taking too long - check your connection.'); throw e; });
 }
+window.usePk=function(b){ var v=(document.getElementById('pk')||{}).value||'', m=/[#&?]k=([^&\s]+)/.exec(v); if(!m){ b.textContent='No key found in that link'; return; } var k=m[1]; try{ k=decodeURIComponent(k); }catch(e){} try{ localStorage.setItem('op_key',k); }catch(e){} location.hash='#k='+encodeURIComponent(k); location.reload(); };
 function setData(st){ D=st; D.fetchedAt=Date.now(); S.D=D; }
 function refresh(quiet){
   return call('appState').then(function(r){
@@ -489,7 +489,7 @@ function render(){
   applyTheme();
   var m=$('main');
   if(!D){
-    m.innerHTML = S.lastErr ? '<div class="skel">Couldn’t open the app.<br><small>'+esc(S.lastErr)+'</small><br><br><button class="chip" data-act="retry">Try again</button></div>' : '<div class="skel">Opening Ollie Pollie…</div>';
+    m.innerHTML = S.lastErr ? '<div class="skel">Couldn’t open the app.<br><small>'+esc(S.lastErr)+'</small><br><br><button class="chip" data-act="retry">Try again</button>'+(/link|private/i.test(S.lastErr)?'<div style="margin:22px auto 0;max-width:340px"><small>Or paste your private link here:</small><br><input id="pk" placeholder="https://...#k=..." autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;margin-top:8px;padding:12px;border-radius:12px;border:1px solid #d9cfc6;font:inherit;font-size:16px;background:#fff;color:#2b3350"><br><button class="chip" style="margin-top:10px" onclick="usePk(this)">Use this link</button></div>':'')+'</div>' : '<div class="skel">Opening Ollie Pollie…</div>';
     $('tabs').innerHTML=''; return;
   }
   var sc=m.scrollTop;
