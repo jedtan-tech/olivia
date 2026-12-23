@@ -73,6 +73,8 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .tab.on{background:var(--tabOn);color:var(--text)}.tab svg{width:20px;height:20px}
 .sec{padding:16px 20px 0 20px}
 .cap{font-size:12px;letter-spacing:1.6px;font-weight:700;color:var(--muted);margin:14px 0 6px 0}
+.hbar{display:flex;gap:8px;overflow-x:auto;padding:2px 0 2px;margin:0 -20px;padding-left:20px;padding-right:20px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.hbar::-webkit-scrollbar{display:none}
+.fchip{flex:none;min-height:34px;padding:0 14px;border:1.5px solid var(--line);border-radius:17px;background:transparent;font-weight:700;font-size:13px;color:var(--muted)}.fchip.on{background:var(--text);border-color:var(--text);color:var(--bg)}
 .item{display:flex;align-items:center;gap:14px;width:100%;padding:11px 0;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;min-height:56px}
 .item .t{flex:1 1 auto;min-width:0}.item .t b{display:block;font-size:15px;font-weight:700}.item .t span{display:block;font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .tm{font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -133,7 +135,7 @@ var KEY = (function(){
   try{ if(k) localStorage.setItem('op_key',k); else k=localStorage.getItem('op_key'); }catch(e){}
   return k||'';
 })();
-var S = { tab:'today', who:null, pref:'auto', when:null, sheet:null, D:null, busy:false, extra:{}, trendTab:'feeds', loadedDays:0, lastErr:null };
+var S = { tab:'today', who:null, pref:'auto', when:null, sheet:null, D:null, busy:false, extra:{}, trendTab:'feeds', loadedDays:0, lastErr:null, hf:'all', hdays:3, histFail:false };
 var D = null, toastT = null, undoRef = null;
 
 function store(k,v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } }
@@ -405,21 +407,38 @@ function dayGroups(){
   Object.keys(S.extra).forEach(function(k){ S.extra[k].forEach(function(e){ if(!all.some(function(x){return x.id===e.id;})) all.push(e); }); });
   all.sort(function(a,b){return b.t-a.t;});
   var ds0=dayStart(nowW()), order=[];
-  for(var i=0;i<3+S.loadedDays;i++){
+  var ft=HF[S.hf]||null;
+  for(var i=0;i<histDays();i++){
     var ds=ds0-i*86400000, de=ds+86400000;
     order.push({ds:ds, items:all.filter(function(e){
+      if(ft&&ft.indexOf(e.type)<0) return false;
       if(e.type==='sleep') return (e.t>=ds&&e.t<de)||(e.t<ds&&e.endT>ds);
       return e.t>=ds&&e.t<de;
     })});
   }
   return order;
 }
+var HF={all:null,feeds:['bottle','nursing'],diaper:['diaper'],sleep:['sleep'],pump:['pump'],other:['weight','vaccine']};
+var HF_LBL=[['all','All'],['feeds','Feeds'],['diaper','Diapers'],['sleep','Sleep'],['pump','Pump'],['other','Other']];
+var HD_LBL=[[1,'Today'],[3,'3 days'],[7,'7 days']];
+/* how many days the History list covers: the range chosen, plus any "earlier day" taps; a type filter looks back at least 7 days */
+function histDays(){ return Math.max(S.hdays,S.hf==='all'?0:7)+S.loadedDays; }
+/* day pages older than the 3 the app already holds are fetched one by one and cached in S.extra */
+function ensureHist(){
+  if(S.tab!=='history'||!D||S.loadingMore||S.histFail) return;
+  var n=histDays(), ds0=dayStart(nowW()), date=null;
+  for(var i=3;i<n;i++){ var d=dstr(ds0-i*86400000); if(!S.extra[d]){ date=d; break; } }
+  if(!date) return;
+  S.loadingMore=true; render();
+  call('appHistory',date).then(function(r){ S.loadingMore=false; if(r&&r.ok){ S.extra[date]=r.entries; } else { S.histFail=true; toast((r&&r.error)||'Couldn’t load that day',true); } render(); })
+    .catch(function(){ S.loadingMore=false; S.histFail=true; toast('Couldn’t load that day',true); render(); });
+}
 function histHtml(){
-  var g=dayGroups(), out=['<header><div><h1>History</h1><div class="sub">Tap any entry to edit or delete it</div></div></header><div class="sec">'];
+  var g=dayGroups(), out=['<header><div><h1>History</h1><div class="sub">Tap any entry to edit or delete it</div></div></header><div class="sec"><div class="hbar" role="group" aria-label="Show">'+HF_LBL.map(function(c){return '<button class="fchip'+(S.hf===c[0]?' on':'')+'" data-act="hf" data-v="'+c[0]+'">'+c[1]+'</button>';}).join('')+'</div><div class="hbar" style="margin-top:8px" role="group" aria-label="How far back">'+HD_LBL.map(function(c){return '<button class="fchip'+(Math.max(S.hdays,S.hf==='all'?0:7)===c[0]?' on':'')+'" data-act="hdays" data-v="'+c[0]+'">'+c[1]+'</button>';}).join('')+'</div>'];
   g.forEach(function(d){
     var lbl=d.ds===dayStart(nowW())?'TODAY · '+longDate(d.ds).toUpperCase():d.ds===dayStart(nowW())-86400000?'YESTERDAY · '+longDate(d.ds).toUpperCase():longDate(d.ds).toUpperCase();
     out.push('<div class="cap">'+lbl+'</div>');
-    if(!d.items.length) out.push('<div class="sub" style="padding:8px 0">Nothing logged.</div>');
+    if(!d.items.length) out.push('<div class="sub" style="padding:8px 0">'+(S.hf==='all'?'Nothing logged.':'No matches.')+'</div>');
     d.items.forEach(function(e){
       var x=descr(e), tm=h12(e.t);
       out.push('<button class="item" data-act="detail" data-v="'+esc(e.id)+'"><span class="mk">'+mark(e)+'</span><span class="t"><b>'+esc(x.title)+'</b><span>'+esc(x.detail)+(e.by?' · '+esc(e.by):'')+(e.note?' · 📝 '+esc(e.note):'')+'</span></span><span class="tm">'+tm+'</span></button>');
@@ -597,6 +616,7 @@ function render(){
   var sc=m.scrollTop;
   m.innerHTML = S.tab==='today'?todayHtml():S.tab==='history'?histHtml():trendsHtml();
   m.scrollTop=sc;
+  if(S.tab==='history') ensureHist();
   $('tabs').innerHTML=[['today','Today',IC.today],['history','History',IC.hist],['trends','Trends',IC.trend]].map(function(t){return '<button class="tab'+(S.tab===t[0]?' on':'')+'" data-act="tab" data-v="'+t[0]+'">'+t[2]+t[1]+'</button>';}).join('');
   fitRing();
   if(S.who==null && !S.sheet){ openSheet('who'); }
@@ -688,12 +708,9 @@ var A = {
   toastx:function(){ $('toast').className=''; },
   ttab:function(el){ S.trendTab=el.dataset.v; render(); },
   retry:function(){ S.lastErr=null; render(); refresh(); },
-  'more-days':function(){
-    if(S.loadingMore) return; S.loadingMore=true; render();
-    var ds=dayStart(nowW())-(3+S.loadedDays)*86400000, date=dstr(ds);
-    call('appHistory',date).then(function(r){ S.loadingMore=false; if(r&&r.ok){ S.extra[date]=r.entries; S.loadedDays++; } else toast((r&&r.error)||'Couldn’t load that day',true); render(); })
-      .catch(function(e){ S.loadingMore=false; toast('Couldn’t load that day',true); render(); });
-  }
+  'more-days':function(){ S.histFail=false; S.loadedDays++; render(); },
+  hf:function(el){ S.hf=el.dataset.v; S.histFail=false; render(); },
+  hdays:function(el){ S.hdays=+el.dataset.v; S.loadedDays=0; S.histFail=false; render(); }
 };
 document.addEventListener('click',function(ev){
   var el=ev.target.closest&&ev.target.closest('[data-act]'); if(!el){ if(ev.target.id==='ov') closeSheet(); return; }
