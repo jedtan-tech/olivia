@@ -86,6 +86,7 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .chart{display:flex;align-items:flex-end;justify-content:space-between;height:170px;margin-top:14px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;flex:1}
 .col .val{font-size:11px;font-weight:700;color:var(--muted)}.col .bar{width:60%;max-width:30px;border-radius:8px 8px 3px 3px}
+.wrow{display:flex;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}.wrow span{flex:1;color:var(--muted);font-weight:700}.wrow b{font-weight:800}.wrow i{font-style:normal;width:70px;text-align:right;font-size:12px;color:var(--muted);font-weight:700}
 .dl i{display:block;font-style:normal;font-size:10px;font-weight:700;opacity:.8}.dl b{display:block;font-size:12.5px;font-weight:800;color:var(--text)}.dl.now b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .cols.dn div{font-size:9px}.cols.dn .dl i{font-size:8.5px}.cols.dn .dl b{font-size:10px}.chart.dn .val{font-size:9px}
 .cols{display:flex;justify-content:space-between;margin-top:6px}.cols div{flex:1;text-align:center;font-size:11px;font-weight:700;color:var(--muted)}
@@ -457,11 +458,9 @@ function dayLbl(d,i,n,dense){
   if(!show) return '<div></div>';
   return '<div class="dl'+(last?' now':'')+'"><i>'+(dense?'':d.wd.slice(0,3))+'</i><b>'+dn+'</b></div>';
 }
-function rangeText(T){
-  var a=T[0].date, b=T[T.length-1].date, mo=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var fa=(+a.slice(8,10))+' '+mo[+a.slice(5,7)-1], fb=(+b.slice(8,10))+' '+mo[+b.slice(5,7)-1];
-  return fa+' – '+fb;
-}
+var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function dshort(d){ return (+d.slice(8,10))+' '+MON[+d.slice(5,7)-1]; }
+function rangeText(T){ return dshort(T[0].date)+' – '+dshort(T[T.length-1].date); }
 function trendsHtml(){
   var T=trendsT(), tt=S.trendTab, N=S.trendN;
   var rng='<div class="hbar" style="margin-top:10px" role="group" aria-label="How many days">'+[7,14,30].map(function(n){ return '<button class="fchip'+(N===n?' on':'')+'" data-act="tdays" data-v="'+n+'">'+n+' days</button>'; }).join('')+'</div>';
@@ -496,13 +495,16 @@ function trendsHtml(){
     if(!W.length) body='<div class="msg">No weights logged yet. Add one from More → Weight.</div>';
     else {
       var mn=Math.min.apply(null,W.map(function(w){return w.kg;}))-.2, mx2=Math.max.apply(null,W.map(function(w){return w.kg;}))+.2;
-      var pts=W.map(function(w,i){ return [W.length>1?20+i*(300/(W.length-1)):170, 130-((w.kg-mn)/(mx2-mn))*110]; });
-      body='<div class="cap">WEIGHT (KG)</div><svg viewBox="0 0 340 150" width="100%" aria-label="Weight over time" role="img"><polyline fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.map(function(p){return p[0]+','+p[1];}).join(' ')+'" style="stroke:var(--feed)"/>'+pts.map(function(p,i){return '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="5" stroke-width="2" style="fill:var(--feed);stroke:var(--bg)"/>'+(i===pts.length-1||i===0?'<text x="'+p[0]+'" y="'+(p[1]-10)+'" text-anchor="middle" font-size="11" font-weight="700" style="fill:var(--muted)">'+W[i].kg+'</text>':'');}).join('')+'</svg>';
+      var tm=W.map(function(w){ return Date.UTC(+w.date.slice(0,4),+w.date.slice(5,7)-1,+w.date.slice(8,10)); }), t0=tm[0], t1=tm[tm.length-1];
+      var pts=W.map(function(w,i){ return [W.length>1&&t1>t0?24+(tm[i]-t0)/(t1-t0)*292:170, 118-((w.kg-mn)/(mx2-mn))*92]; });
+      var lastX=-99, nP=pts.length, lab=pts.map(function(p,i){ var s=i===0||i===nP-1||(p[0]-lastX>=40&&pts[nP-1][0]-p[0]>=40); if(s) lastX=p[0]; return s; });
+      body='<div class="cap">WEIGHT (KG)</div><svg viewBox="0 0 340 168" width="100%" aria-label="Weight over time" role="img"><line x1="14" y1="136" x2="326" y2="136" stroke-opacity=".25" style="stroke:var(--text)"/><polyline fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.map(function(p){return p[0]+','+p[1];}).join(' ')+'" style="stroke:var(--feed)"/>'+pts.map(function(p,i){return '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="5" stroke-width="2" style="fill:var(--feed);stroke:var(--bg)"/>'+(lab[i]?'<text x="'+p[0]+'" y="'+(p[1]-11)+'" text-anchor="middle" font-size="11" font-weight="800" style="fill:var(--text)">'+W[i].kg+'</text><text x="'+p[0]+'" y="152" text-anchor="middle" font-size="10" font-weight="700" style="fill:var(--muted)">'+dshort(W[i].date)+'</text>':'<line x1="'+p[0]+'" y1="136" x2="'+p[0]+'" y2="140" stroke-opacity=".4" style="stroke:var(--text)"/>');}).join('')+'</svg>';
       var first=W[0], last=W[W.length-1];
-      cards='<div class="card"><b>'+last.kg+' kg</b><span>Latest ('+last.date.slice(5)+')</span></div><div class="card"><b>'+(W.length>1?((last.kg-first.kg>=0?'+':'')+(Math.round((last.kg-first.kg)*100)/100)+' kg'):'—')+'</b><span>Since '+first.date.slice(5)+'</span></div>';
+      body+='<div class="cap" style="margin-top:6px">ALL WEIGH-INS</div>'+W.slice().reverse().map(function(w,k){ var idx=W.length-1-k, prev=idx>0?W[idx-1]:null, df=prev?Math.round((w.kg-prev.kg)*100)/100:null; return '<div class="wrow"><span>'+dshort(w.date)+'</span><b>'+w.kg+' kg</b><i>'+(df===null?'first':(df>=0?'+':'')+df+' kg')+'</i></div>'; }).join('');
+      cards='<div class="card"><b>'+last.kg+' kg</b><span>Latest ('+dshort(last.date)+')</span></div><div class="card"><b>'+(W.length>1?((last.kg-first.kg>=0?'+':'')+(Math.round((last.kg-first.kg)*100)/100)+' kg'):'—')+'</b><span>Since '+dshort(first.date)+'</span></div>';
     }
   }
-  return '<header><div><h1>Trends</h1><div class="sub">'+(tt==='weight'?'Weight over time':'Last '+N+' days · '+rangeText(T))+'</div></div></header><div class="sec"><div class="seg">'+tabs+'</div>'+(tt==='weight'?'':rng)+body+'<div class="cards">'+cards+'</div></div>';
+  return '<header><div><h1>Trends</h1><div class="sub">'+(tt==='weight'?(D.weights.length>1?'Weigh-ins · '+dshort(D.weights[0].date)+' – '+dshort(D.weights[D.weights.length-1].date):'Weigh-ins'):'Last '+N+' days · '+rangeText(T))+'</div></div></header><div class="sec"><div class="seg">'+tabs+'</div>'+(tt==='weight'?'':rng)+body+'<div class="cards">'+cards+'</div></div>';
 }
 
 /* ---------- Sheets ---------- */
