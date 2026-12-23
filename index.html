@@ -41,7 +41,13 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .ctr .n{white-space:nowrap;font-size:max(10px,calc(12px*var(--s,1)));font-weight:700;color:var(--next);margin-top:4px}
 .legend{display:flex;gap:16px;font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
 .legend i{display:inline-block;vertical-align:middle;margin-right:6px}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 20px 0 20px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.due{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 20px 0 20px}
+.due button{border:0;border-radius:14px;background:var(--surface);padding:7px 10px 8px;text-align:left;display:block}
+.due i{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.6px;color:var(--muted)}
+.due b{display:block;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:1px}
+.due b.late{color:var(--diaper)}
+.due span{display:block;font-size:11px;color:var(--muted);margin-top:1px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 20px 0 20px;padding:9px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .stats div{text-align:center;padding:0 4px}.stats div+div{border-left:1px solid var(--line)}
 .stats b{display:block;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}.stats span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 20px 0 20px}
@@ -181,7 +187,7 @@ function hm24(ms){ var d=new Date(ms); return pad(d.getUTCHours())+':'+pad(d.get
 function dayStart(ms){ var d=new Date(ms); return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()); }
 var WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function longDate(ms){ var d=new Date(ms); return WD[d.getUTCDay()]+' '+d.getUTCDate()+' '+MN[d.getUTCMonth()]; }
-function dur(min){ min=Math.max(0,Math.round(min)); var h=Math.floor(min/60),m=min%60; return h?(h+'h '+m+'m'):(m+'m'); }
+function dur(min){ min=Math.max(0,Math.round(min)); var h=Math.floor(min/60),m=min%60; return h?(m?h+'h '+m+'m':h+'h'):(m+'m'); }
 function since(min){ return min<1?'just now':dur(min); }
 function plural(n,w){ return n+' '+w+(n===1?'':'s'); }
 function isNight(){ var h=new Date(nowW()).getUTCHours(); return h>=20||h<8; }
@@ -198,6 +204,7 @@ function ageText(){
 /* ---------- derived numbers ---------- */
 function feedsAll(){ return D.entries.filter(function(e){return e.type==='bottle'||e.type==='nursing';}); }
 function lastOf(types){ for(var i=0;i<D.entries.length;i++){ if(types.indexOf(D.entries[i].type)>=0) return D.entries[i]; } return null; }
+function TG(){ var t=D&&D.targets||{}; return {feed:t.feedGapMin||180, awake:t.awakeMin||75}; }
 function avgGap(){
   var f=feedsAll().map(function(e){return e.t;}).sort(function(a,b){return a-b;}).slice(-7), gaps=[];
   for(var i=1;i<f.length;i++){ var g=(f[i]-f[i-1])/60000; if(g>20&&g<480) gaps.push(g); }
@@ -279,9 +286,18 @@ function centerHtml(){
   if(D.timers.sleep){ var s=D.timers.sleep; return '<div class="l">SLEEPING</div><div class="v" id="live-s">'+dur((now-s.startT)/60000)+'</div><div class="n">since '+h12(s.startT)+'</div>'; }
   var lf=lastOf(['bottle','nursing']);
   if(!lf) return '<div class="l">LAST FED</div><div class="v">—</div><div class="n">no feeds logged yet</div>';
-  var mins=Math.max(0,(now-lf.t)/60000), due=Math.round(lf.t/60000+avgGap()-now/60000);
-  var nx=due>5?('next feed in about '+dur(due)):due>-20?'next feed about now':(dur(-due)+' past her usual gap');
+  var mins=Math.max(0,(now-lf.t)/60000), due=Math.round(lf.t/60000+TG().feed-now/60000);
+  var nx=due>5?('next feed in about '+dur(due)):due>-20?'next feed about now':(dur(-due)+' past the target');
   return '<div class="l">LAST FED</div><div class="v" id="live-f">'+since(mins)+'</div><div class="n">'+nx+'</div>';
+}
+function lastWake(){ var w=0; D.entries.forEach(function(e){ if(e.type==='sleep'&&e.endT>w) w=e.endT; }); return w; }
+function dueLbl(dueT,now){ var m=Math.round((dueT-now)/60000); return m>1?('in '+dur(m)):m>=-1?'now':(dur(-m)+' over'); }
+function dueHtml(){
+  var now=nowW(), g=TG(), lf=lastOf(['bottle','nursing']), f, s;
+  if(lf){ var ft=lf.t+g.feed*60000, fo=ft<now-60000; f='<b'+(fo?' class="late"':'')+'>'+h12(ft)+'</b><span>'+dueLbl(ft,now)+'</span>'; } else f='<b>—</b><span>no feeds yet</span>';
+  if(D.timers.sleep) s='<b>Asleep</b><span>since '+h12(D.timers.sleep.startT)+'</span>';
+  else { var w=lastWake(); if(w){ var st=w+g.awake*60000, so=st<now-60000; s='<b'+(so?' class="late"':'')+'>'+h12(st)+'</b><span>'+dueLbl(st,now)+'</span>'; } else s='<b>—</b><span>no sleep yet</span>'; }
+  return '<button data-act="open" data-v="targets" aria-label="Feed and sleep targets"><i>NEXT FEED</i>'+f+'</button><button data-act="open" data-v="targets" aria-label="Feed and sleep targets"><i>NEXT SLEEP</i>'+s+'</button>';
 }
 function statsHtml(){
   var now=nowW(), td=todays(), bottles=td.filter(function(e){return e.type==='bottle';}), nurs=td.filter(function(e){return e.type==='nursing';});
@@ -303,6 +319,7 @@ function todayHtml(){
    '<div class="hr"><button class="ibtn" data-act="theme" aria-label="Theme: '+S.pref+'. Tap to change">'+(S.pref==='day'?IC.sun:S.pref==='night'?IC.moon:IC.auto)+'</button>'+avatarsHtml()+'</div></header>'+
    '<div class="ringwrap"><div class="ring">'+ringSvg()+'<div class="ctr" id="ctr">'+centerHtml()+'</div></div>'+
    '<div class="legend"><span><i style="width:9px;height:9px;border-radius:50%;background:var(--feed)"></i>Feed</span><span><i style="width:8px;height:8px;background:var(--diaper);transform:rotate(45deg)"></i>Diaper</span><span><i style="width:16px;height:5px;border-radius:3px;background:var(--sleep)"></i>Sleep</span></div></div>'+
+   '<div class="due" id="due">'+dueHtml()+'</div>'+
    '<div class="stats" id="stats">'+statsHtml()+'</div>'+
    '<div class="quick"><button class="q" data-act="quick" data-v="pee" style="background:var(--bPee)">'+IC.pee+'Pee</button><button class="q" data-act="quick" data-v="poo" style="background:var(--bPoo)">'+IC.poo+'Poo</button><button class="q" data-act="quick" data-v="both" style="background:var(--bBoth)">'+IC.both+'Both</button>'+
    '<button class="q" data-act="open" data-v="when" style="background:transparent;border:1px dashed var(--dash)">'+IC.clock+(S.when?'Change':'Earlier')+'</button></div>'+
@@ -436,8 +453,14 @@ function sheetHtml(){
   if(sh.type==='vaccine'){
     return h+'<h2 class="sh-h">Vaccine</h2><p class="sh-s">&nbsp;</p><div class="lbl">NAME</div><input class="field" placeholder="e.g. Hepatitis B" data-bind="name" value="'+esc(sh.name)+'" autocapitalize="words"><div class="lbl">DATE GIVEN</div><input class="field" type="date" data-bind="vdate" value="'+esc(sh.vdate)+'"><button class="go" data-act="logvaccine">Log vaccine</button>';
   }
+  if(sh.type==='targets'){
+    return h+'<h2 class="sh-h">Feed &amp; sleep targets</h2><p class="sh-s">Used for “next feed” and “next sleep” on Today, and in Telegram’s /targets. Change them as she grows.</p>'+
+      '<div class="lbl">TIME BETWEEN FEEDS</div>'+stepper('tfeed','',15,30,720,dur(sh.tfeed))+chips('tfeed',[[120,'2h'],[150,'2h 30m'],[180,'3h'],[210,'3h 30m'],[240,'4h']],sh.tfeed)+
+      '<div class="lbl">AWAKE BETWEEN SLEEPS</div>'+stepper('tawake',' ',5,15,360,dur(sh.tawake))+chips('tawake',[[45,'45m'],[60,'1h'],[75,'1h 15m'],[90,'1h 30m'],[120,'2h']],sh.tawake)+
+      '<button class="go" data-act="savetargets">Save targets</button>';
+  }
   if(sh.type==='more'){
-    return h+'<h2 class="sh-h">More</h2><p class="sh-s">&nbsp;</p><div class="two"><button class="sidebtn" data-act="open" data-v="weight">Weight</button><button class="sidebtn" data-act="open" data-v="vaccine">Vaccine</button><button class="sidebtn" data-act="open" data-v="pastsleep">Past sleep</button>'+(D.sheetUrl?'<a class="sidebtn" style="text-decoration:none;color:inherit" href="'+esc(D.sheetUrl)+'" target="_blank" rel="noopener">Open the sheet</a>':'')+'</div>';
+    return h+'<h2 class="sh-h">More</h2><p class="sh-s">&nbsp;</p><div class="two"><button class="sidebtn" data-act="open" data-v="weight">Weight</button><button class="sidebtn" data-act="open" data-v="vaccine">Vaccine</button><button class="sidebtn" data-act="open" data-v="pastsleep">Past sleep</button><button class="sidebtn" data-act="open" data-v="targets">Targets</button>'+(D.sheetUrl?'<a class="sidebtn" style="text-decoration:none;color:inherit" href="'+esc(D.sheetUrl)+'" target="_blank" rel="noopener">Open the sheet</a>':'')+'</div>';
   }
   if(sh.type==='detail'){
     var e=sh.e, x=descr(e), f='';
@@ -464,6 +487,7 @@ function openSheet(type,extra){
   if(type==='feed'){ sh.mode=sh.mode||'bottle'; sh.milk=lb.milk||'Formula'; sh.ml=lb.ml||90; sh.nside='Unknown'; sh.nmin=10; }
   if(type==='pump'){ sh.ml=lp.ml||80; sh.side=lp.side||''; }
   if(type==='sleep'){ sh.smins=0; }
+  if(type==='targets'){ var tg=TG(); sh.tfeed=tg.feed; sh.tawake=tg.awake; }
   if(type==='weight'){ sh.kg=''; }
   if(type==='vaccine'){ sh.name=''; sh.vdate=dstr(nowW()); }
   if(type==='pastsleep'){ var n=nowW(); sh.ps=dstr(n-3600000*2)+'T'+hm24(n-3600000*2); sh.pe=dstr(n)+'T'+hm24(n); }
@@ -490,7 +514,7 @@ function fitRing(){
   m.style.setProperty('--s',1);
   if(S.tab!=='today'||!D) return;
   var over=m.scrollHeight-m.clientHeight;
-  if(over>0) m.style.setProperty('--s',Math.max(.56,(292-over)/292).toFixed(3));
+  if(over>0) m.style.setProperty('--s',Math.max(.5,(292-over)/292).toFixed(3));
 }
 window.addEventListener('resize',function(){ fitRing(); });
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){ fitRing(); });
@@ -548,7 +572,7 @@ var A = {
   whenchip:function(el){ var m=+el.dataset.v; S.when=m?{mins:m}:null; reSheet(); render(); },
   set:function(el){
     var k=el.dataset.k, v=el.dataset.v, sh=S.sheet; if(!sh) return;
-    if(/^(ml|nmin|ed\.ml|ed\.minutes)$/.test(k)) v=+v;
+    if(/^(ml|nmin|tfeed|tawake|ed\.ml|ed\.minutes)$/.test(k)) v=+v;
     if(k==='smins') v=+v;
     if(k.indexOf('ed.')===0) sh.ed[k.slice(3)]=v; else sh[k]=v; reSheet();
   },
@@ -557,6 +581,7 @@ var A = {
     var cur=k.indexOf('ed.')===0?sh.ed[k.slice(3)]:sh[k]; cur=Math.max(mn,Math.min(mx,(+cur||0)+d));
     if(k.indexOf('ed.')===0) sh.ed[k.slice(3)]=cur; else sh[k]=cur; reSheet();
   },
+  savetargets:function(){ var s=S.sheet; write('appSettings',[s.tfeed,s.tawake],{msg:function(){return 'Targets saved';},undo:false}); },
   logbottle:function(){ var s=S.sheet; logKind({kind:'bottle',milk:s.milk,ml:s.ml}); },
   lognursing:function(){ var s=S.sheet; logKind({kind:'nursing',side:s.nside,minutes:s.nmin}); },
   logpump:function(){ var s=S.sheet; logKind({kind:'pump',ml:s.ml,side:s.side}); },
@@ -619,6 +644,7 @@ function tick(){
   var nt=$('live-nt'); if(nt) nt.textContent=mmss(nursingMs());
   var st=$('live-st'); if(st&&D.timers.sleep) st.textContent=dur((nowW()-D.timers.sleep.startT)/60000);
   var s=$('stats'); if(s&&S.tab==='today') s.innerHTML=statsHtml();
+  var du=$('due'); if(du&&S.tab==='today') du.innerHTML=dueHtml();
   var th=theme(); if(document.documentElement.getAttribute('data-theme')!==th) { applyTheme(); }
 }
 setInterval(tick,1000);
