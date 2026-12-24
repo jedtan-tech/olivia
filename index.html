@@ -830,7 +830,7 @@ document.addEventListener('click',function(ev){
 document.addEventListener('input',function(ev){
   var b=ev.target&&ev.target.dataset&&ev.target.dataset.bind; if(!b||!S.sheet) return;
   var v=ev.target.value;
-  if(b==='whenTime'){ if(/^\d{1,2}:\d{2}$/.test(v)){ var n=nowW(), q=v.split(':'), t=Date.UTC(new Date(n).getUTCFullYear(),new Date(n).getUTCMonth(),new Date(n).getUTCDate(),+q[0],+q[1]); S.when={time:v,date:dstr(t>n+5*60000?t-86400000:t)}; render(); reSheet(); } return; }
+  if(b==='whenTime'){ if(/^\d{1,2}:\d{2}$/.test(v)){ var n=nowW(), q=v.split(':'), t=Date.UTC(new Date(n).getUTCFullYear(),new Date(n).getUTCMonth(),new Date(n).getUTCDate(),+q[0],+q[1]); S.when={time:v,date:dstr(t>n+5*60000?t-86400000:t)}; render(); /* do not redraw the sheet here: that replaces the time box and closes the phone's hour/minute wheel while it is being turned */ var cs=document.querySelectorAll('#sheet .chip'); for(var i=0;i<cs.length;i++) cs[i].classList.remove('on'); } return; }
   if(b==='ml'){ S.sheet.ml=parseInt(String(v).replace(/\D/g,''),10)||0; return; }
   if(b.indexOf('ed.')===0) S.sheet.ed[b.slice(3)]=v; else S.sheet[b]=v;
 });
