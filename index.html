@@ -109,6 +109,9 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .step{display:flex;align-items:center;justify-content:center;gap:18px;margin:6px 0}
 .step button{width:52px;height:52px;border-radius:26px;border:0;background:var(--surface);font-size:26px;font-weight:700}
 .step .n{font-size:40px;font-weight:800;min-width:130px;text-align:center;font-variant-numeric:tabular-nums}.step .n small{font-size:16px;color:var(--muted);font-weight:700;margin-left:4px}
+.step input.mlin{width:92px;height:56px;border:0;border-bottom:2.5px solid var(--line);border-radius:0;background:transparent;color:var(--text);font:inherit;font-size:40px;font-weight:800;text-align:center;padding:0;font-variant-numeric:tabular-nums;outline:0}.step input.mlin:focus{border-bottom-color:var(--feed)}
+#sheet.busy .go{opacity:.55;pointer-events:none}#sheet.busy .go::after{content:" \00b7  saving\2026"}
+.dupmsg{background:var(--surface);border-radius:16px;padding:14px 16px;margin:8px 0 12px;display:flex;flex-direction:column;gap:3px}.dupmsg b{font-size:18px}.dupmsg span{color:var(--muted);font-size:14px;font-weight:600}
 .field{width:100%;height:48px;border-radius:14px;border:1.5px solid var(--line);background:var(--field);color:var(--text);padding:0 14px;font-family:inherit;font-size:16px}
 .go{width:100%;height:54px;border:0;border-radius:16px;font-weight:800;font-size:16px;margin-top:18px;background:var(--feedBg);color:#2B3350}
 .go.alt{background:var(--surface);color:var(--text)}.go.bad{background:transparent;color:var(--danger);border:1.5px solid var(--danger)}
@@ -173,13 +176,14 @@ function refresh(quiet){
     S.lastErr=String(e&&e.message||e); if(!D) render(); else if(!quiet) toast('Couldn’t refresh: '+S.lastErr,true);
   });
 }
+function unbusy(){ S.busy=false; var sb=$('sheet'); if(sb) sb.classList.remove('busy'); }
 function write(fn,args,opts){
-  opts=opts||{}; if(S.busy) return Promise.resolve(); S.busy=true;
+  opts=opts||{}; if(S.busy) return Promise.resolve(); S.busy=true; var sb=$('sheet'); if(sb&&S.sheet) sb.classList.add('busy');
   if(opts.optimistic) opts.optimistic();
   render();
-  var timeout=new Promise(function(_,rej){ setTimeout(function(){ rej(new Error('It\u2019s taking too long - check your connection and the Today screen before trying again.')); },45000); });
+  var timeout=new Promise(function(_,rej){ setTimeout(function(){ rej(new Error('It\u2019s taking too long. Check the Today screen first; if it isn\u2019t there, tap Save again.')); },45000); });
   return Promise.race([call.apply(null,[fn].concat(args)),timeout]).then(function(r){
-    S.busy=false;
+    unbusy();
     if(!r||!r.ok){ throw new Error((r&&r.error)||'Not saved'); }
     setData(r.state); undoRef=r.ref||null;
     if(opts.clearWhen!==false) S.when=null;
@@ -188,7 +192,7 @@ function write(fn,args,opts){
     if(opts.msg){ toast(opts.msg(r), false, r.ref&&opts.undo!==false); }
     return r;
   }).catch(function(e){
-    S.busy=false; refresh(true);
+    unbusy(); refresh(true);
     toast('Not saved: '+String(e&&e.message||e).replace(/^Error:\s*/,''), true);
   });
 }
@@ -518,6 +522,10 @@ function whenRow(label){
 function stepper(key,unit,step,min,max,val){
   return '<div class="step"><button data-act="step" data-k="'+key+'" data-d="-'+step+'" data-min="'+min+'" data-max="'+max+'" aria-label="Less">−</button><div class="n">'+val+'<small>'+unit+'</small></div><button data-act="step" data-k="'+key+'" data-d="'+step+'" data-min="'+min+'" data-max="'+max+'" aria-label="More">+</button></div>';
 }
+function mlstep(val,min,max){
+  var d='data-act="step" data-k="ml" data-min="'+min+'" data-max="'+max+'"';
+  return '<div class="step"><button '+d+' data-d="-5" aria-label="5 less">−</button><div class="n"><input class="mlin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" data-bind="ml" value="'+(val||'')+'" onfocus="this.select()" aria-label="Amount in ml"><small> ml</small></div><button '+d+' data-d="5" aria-label="5 more">+</button></div>';
+}
 function chips(key,list,cur){ return '<div class="chips">'+list.map(function(c){ var v=Array.isArray(c)?c[0]:c, l=Array.isArray(c)?c[1]:c; return '<button class="chip'+(String(cur)===String(v)?' on':'')+'" data-act="set" data-k="'+key+'" data-v="'+esc(v)+'">'+esc(l)+'</button>'; }).join('')+'</div>'; }
 
 function sheetHtml(){
@@ -526,13 +534,16 @@ function sheetHtml(){
   if(sh.type==='who'){
     return h+'<h2 class="sh-h">Who’s using this phone?</h2><p class="sh-s">So entries say who logged them. You can switch any time using the round letters at the top.</p><div class="two">'+D.names.map(function(n){return '<button class="sidebtn" data-act="who" data-v="'+esc(n)+'">'+esc(n)+'</button>';}).join('')+'</div>';
   }
+  if(sh.type==='dup'){
+    return h+'<h2 class="sh-h">Log it again?</h2><p class="sh-s">This looks the same as an entry from the last few minutes.</p><div class="dupmsg"><b>'+esc(sh.what.title)+'</b><span>'+esc(sh.what.detail)+' · '+h12(sh.what.t)+(sh.what.by?' · '+esc(sh.what.by):'')+'</span></div><button class="go" data-act="dupyes">Yes, log it again</button><button class="go alt" data-act="close">No, don’t log</button>';
+  }
   if(sh.type==='when'){
     return h+'<h2 class="sh-h">When did it happen?</h2><p class="sh-s">The next Pee, Poo or Both you tap will use this time.</p>'+whenRow('Time')+'<button class="go" data-act="close">Done</button>';
   }
   if(sh.type==='feed'){
     var seg='<div class="seg"><button class="'+(sh.mode==='breast'?'on':'')+'" data-act="set" data-k="mode" data-v="breast">Breast</button><button class="'+(sh.mode==='bottle'?'on':'')+'" data-act="set" data-k="mode" data-v="bottle">Bottle</button></div>';
     if(sh.mode==='bottle'){
-      return h+'<h2 class="sh-h">Bottle feed</h2><p class="sh-s">&nbsp;</p>'+seg+'<div class="lbl">MILK</div>'+chips('milk',[['Formula','Formula'],['Breastmilk','Breast milk']],sh.milk)+'<div class="lbl">AMOUNT</div>'+stepper('ml',' ml',10,10,400,sh.ml)+chips('ml',[60,90,120,150],sh.ml)+whenRow()+'<button class="go" data-act="logbottle">Log bottle</button>';
+      return h+'<h2 class="sh-h">Bottle feed</h2><p class="sh-s">&nbsp;</p>'+seg+'<div class="lbl">MILK</div>'+chips('milk',[['Formula','Formula'],['Breastmilk','Breast milk']],sh.milk)+'<div class="lbl">AMOUNT</div>'+mlstep(sh.ml,5,500)+chips('ml',[60,90,120,150],sh.ml)+whenRow()+'<button class="go" data-act="logbottle">Log bottle</button>';
     }
     return h+'<h2 class="sh-h">Breastfeeding</h2><p class="sh-s">Start a timer for the side she’s on. It also shows up for your partner and in Telegram.</p>'+seg+'<div class="two" style="margin-top:14px"><button class="sidebtn" data-act="nstart" data-v="Left">Start Left<small>timer</small></button><button class="sidebtn" data-act="nstart" data-v="Right">Start Right<small>timer</small></button></div>'+
       '<div class="lbl">ALREADY FINISHED? LOG IT</div>'+chips('nside',[['Left','Left'],['Right','Right'],['Unknown','Not sure']],sh.nside)+stepper('nmin',' min',1,1,120,sh.nmin)+whenRow('Started')+'<button class="go alt" data-act="lognursing">Log nursing</button>';
@@ -552,7 +563,7 @@ function sheetHtml(){
     return h+'<h2 class="sh-h">Log a past sleep</h2><p class="sh-s">&nbsp;</p><div class="lbl">FELL ASLEEP</div><input class="field" type="datetime-local" data-bind="ps" value="'+esc(sh.ps)+'"><div class="lbl">WOKE UP</div><input class="field" type="datetime-local" data-bind="pe" value="'+esc(sh.pe)+'"><button class="go" data-act="logsleep">Log sleep</button>';
   }
   if(sh.type==='pump'){
-    return h+'<h2 class="sh-h">Pumping</h2><p class="sh-s">&nbsp;</p><div class="lbl">AMOUNT</div>'+stepper('ml',' ml',10,10,400,sh.ml)+chips('ml',[40,60,80,100,120,150],sh.ml)+'<div class="lbl">SIDE</div>'+chips('side',[['Left','Left'],['Right','Right'],['','Either / both']],sh.side)+whenRow()+'<button class="go" data-act="logpump">Log pumping</button>';
+    return h+'<h2 class="sh-h">Pumping</h2><p class="sh-s">&nbsp;</p><div class="lbl">AMOUNT</div>'+mlstep(sh.ml,5,500)+chips('ml',[40,60,80,100,120,150],sh.ml)+'<div class="lbl">SIDE</div>'+chips('side',[['Left','Left'],['Right','Right'],['','Either / both']],sh.side)+whenRow()+'<button class="go" data-act="logpump">Log pumping</button>';
   }
   if(sh.type==='weight'){
     return h+'<h2 class="sh-h">Weight</h2><p class="sh-s">'+(D.weights.length?'Last: '+D.weights[D.weights.length-1].kg+' kg on '+D.weights[D.weights.length-1].date:'&nbsp;')+'</p><div class="lbl">KILOGRAMS</div><input class="field" inputmode="decimal" placeholder="e.g. 5.82" data-bind="kg" value="'+esc(sh.kg)+'">'+whenRow()+'<button class="go" data-act="logweight">Log weight</button>';
@@ -604,7 +615,7 @@ function showSheet(){
   var el=$('sheet'); el.innerHTML=sheetHtml();
   $('ov').classList.add('show'); requestAnimationFrame(function(){ el.classList.add('show'); });
 }
-function closeSheet(skipAnim){ S.sheet=null; $('sheet').classList.remove('show'); $('ov').classList.remove('show'); }
+function closeSheet(skipAnim){ S.sheet=null; $('sheet').classList.remove('show'); $('sheet').classList.remove('busy'); $('ov').classList.remove('show'); }
 function reSheet(){ if(S.sheet){ var el=$('sheet'), sc=el.scrollTop; el.innerHTML=sheetHtml(); el.scrollTop=sc; } }
 
 /* ---------- toast ---------- */
@@ -652,6 +663,7 @@ function fakeEntry(p){
   if(p.kind==='diaper'){ e.type='diaper'; e.pee=p.what==='poo'?0:1; e.poo=p.what==='pee'?0:1; return e; }
   if(p.kind==='bottle'){ e.type='bottle'; e.ml=p.ml; e.milk=p.milk; return e; }
   if(p.kind==='nursing'){ e.type='nursing'; e.min=p.minutes; e.side=p.side; return e; }
+  if(p.kind==='pump'){ e.type='pump'; e.ml=p.ml; e.side=p.side||''; return e; }
   return null;
 }
 function whenPayload(){ var w=S.when; if(!w) return {}; if(w.mins) return {minsAgo:w.mins}; if(w.time) return {date:w.date,time:w.time}; return {}; }
@@ -663,10 +675,25 @@ function logMsg(p){
   if(p.kind==='weight') return 'Weight logged'+(p.kg?' · '+p.kg+' kg':'');
   return 'Logged';
 }
-function logKind(p,msgText){
-  var pl=Object.assign({},p,whenPayload());
+/* the same save sent twice (a retry, a double tap) shares one request id, so the server logs it once */
+var PEND={};
+function lookalike(p){
+  var fe=fakeEntry(p); if(!fe||!D) return null;
+  for(var i=0;i<D.entries.length;i++){
+    var e=D.entries[i]; if(e.type!==fe.type||Math.abs(e.t-fe.t)>5*60000) continue;
+    var same=fe.type==='bottle'?(+e.ml===+fe.ml&&e.milk===fe.milk):fe.type==='nursing'?(+e.min===+fe.min&&e.side===fe.side):fe.type==='diaper'?(e.pee===fe.pee&&e.poo===fe.poo):fe.type==='pump'?(+e.ml===+fe.ml&&(e.side||'')===(fe.side||'')):false;
+    if(same){ var d=descr(e); return {title:d.title,detail:d.detail,t:e.t,by:e.by}; }
+  }
+  return null;
+}
+function logKind(p,msgText,force){
+  if(!force){ var dup=lookalike(p); if(dup){ openSheet('dup',{p:p,what:dup}); return Promise.resolve(); } }
+  var pk=JSON.stringify(p)+'|'+JSON.stringify(whenPayload())+'|'+(S.who||'');
+  if(force) delete PEND[pk]; /* a deliberate second copy gets its own request id */
+  if(!PEND[pk]) PEND[pk]='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  var pl=Object.assign({},p,whenPayload(),{rid:PEND[pk]});
   var fe=fakeEntry(p);
-  return write('appLog',[pl],{ optimistic:function(){ if(fe){ D.entries.unshift(fe); D.entries.sort(function(a,b){return b.t-a.t;}); } }, msg:function(r){ return logMsg(p); } });
+  return write('appLog',[pl],{ optimistic:function(){ if(fe){ D.entries.unshift(fe); D.entries.sort(function(a,b){return b.t-a.t;}); } }, msg:function(r){ return r&&r.dup?'Already saved':logMsg(p); } }).then(function(r){ if(r) delete PEND[pk]; });
 }
 
 /* ---------- events ---------- */
@@ -692,9 +719,10 @@ var A = {
   },
   wakefeed:function(){ var u=U(), milk=(D.lastBottle&&D.lastBottle.milk)||'Breastmilk'; write('appTimer',['swake',u.ml,milk],{msg:function(){return 'Woke up · '+u.ml+' ml bottle logged';},undo:false}); },
   savetargets:function(){ var s=S.sheet; write('appSettings',[s.tfeed,s.tawake],{msg:function(){return 'Targets saved';},undo:false}); },
-  logbottle:function(){ var s=S.sheet; logKind({kind:'bottle',milk:s.milk,ml:s.ml}); },
+  logbottle:function(){ var s=S.sheet, ml=Math.round(+s.ml); if(!(ml>=5&&ml<=500)){ toast('Enter an amount from 5 to 500 ml.',true); return; } logKind({kind:'bottle',milk:s.milk,ml:ml}); },
+  dupyes:function(){ var s=S.sheet; if(!s||!s.p) return; var p=s.p; closeSheet(); logKind(p,null,true); },
   lognursing:function(){ var s=S.sheet; logKind({kind:'nursing',side:s.nside,minutes:s.nmin}); },
-  logpump:function(){ var s=S.sheet; logKind({kind:'pump',ml:s.ml,side:s.side}); },
+  logpump:function(){ var s=S.sheet, ml=Math.round(+s.ml); if(!(ml>=1&&ml<=500)){ toast('Enter an amount from 1 to 500 ml.',true); return; } logKind({kind:'pump',ml:ml,side:s.side}); },
   logweight:function(){ var s=S.sheet, kg=parseFloat(String(s.kg).replace(',','.')); if(!isFinite(kg)){ toast('Type the weight in kg, e.g. 5.82',true); return; } logKind({kind:'weight',kg:kg}); },
   logvaccine:function(){ var s=S.sheet; if(!String(s.name).trim()){ toast('Type the vaccine name.',true); return; } write('appLog',[{kind:'vaccine',name:s.name,date:s.vdate}],{msg:function(r){return (r.text||'Logged').replace(/^[^A-Za-z0-9]+/,'');}}); },
   logsleep:function(){ var s=S.sheet; if(!s.ps||!s.pe){ toast('Pick both times.',true); return; } write('appLog',[{kind:'sleep',start:s.ps.replace('T',' '),end:s.pe.replace('T',' ')}],{msg:function(r){return (r.text||'Logged').replace(/^[^A-Za-z0-9]+/,'');}}); },
@@ -747,6 +775,7 @@ document.addEventListener('input',function(ev){
   var b=ev.target&&ev.target.dataset&&ev.target.dataset.bind; if(!b||!S.sheet) return;
   var v=ev.target.value;
   if(b==='whenTime'){ if(/^\d{1,2}:\d{2}$/.test(v)){ var n=nowW(), q=v.split(':'), t=Date.UTC(new Date(n).getUTCFullYear(),new Date(n).getUTCMonth(),new Date(n).getUTCDate(),+q[0],+q[1]); S.when={time:v,date:dstr(t>n+5*60000?t-86400000:t)}; render(); reSheet(); } return; }
+  if(b==='ml'){ S.sheet.ml=parseInt(String(v).replace(/\D/g,''),10)||0; return; }
   if(b.indexOf('ed.')===0) S.sheet.ed[b.slice(3)]=v; else S.sheet[b]=v;
 });
 
