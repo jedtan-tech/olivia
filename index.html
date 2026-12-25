@@ -56,7 +56,7 @@ h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
 .chips3 b{display:block;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:1px;white-space:nowrap}.chips3 b small{font-size:12px;font-weight:700;color:var(--muted);margin-left:3px}
 .chips3 span{display:block;font-size:11px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .quick.c{margin-top:12px}.quick.c .q{height:50px;flex-direction:row;gap:7px}
-.bigbtn.sleepy svg{width:22px;height:22px;flex:none}
+.bigbtn.sleepy svg{width:22px;height:22px;flex:none}.quick.c4{margin-top:10px;gap:8px}.quick.c4 .q{height:62px;gap:5px;font-size:12.5px;padding:0}.q.hot{box-shadow:inset 0 0 0 2px var(--sleep)}.dtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:6px}.dtiles .q{height:92px;border:0;border-radius:18px;font-size:15px;gap:8px}.dtiles .q svg{width:28px;height:28px}.av.mb{background:var(--surface);color:var(--muted)}.av.mb svg{width:20px;height:20px}
 .today{display:flex;flex-direction:column;min-height:100%}
 .lower{margin-top:auto;padding-top:6px}
 .upper .legend{margin-top:4px;justify-content:center}
@@ -189,7 +189,7 @@ function refresh(quiet){
     if(!r||!r.ok){ throw new Error((r&&r.error)||'Could not load'); }
     /* a save started or finished while this was on its way: the answer may be older than the save, so drop it and ask again */
     if(S.pend>0||S.wgen!==g){ S.needRefresh=true; if(S.pend===0) scheduleRefresh(1200); return; }
-    setData(r.state); S.lastErr=null; if(S.who==null) S.who=store('op_who'); render();
+    setData(r.state); S.lastErr=null; if(S.who==null) S.who=store('op_who'); render(); if(S.sheet&&S.sheet.type==='timer') reSheet(); /* the Pause/Resume sheet must never disagree with the ring */
   }).catch(function(e){
     S.lastErr=String(e&&e.message||e); if(!D) render(); else if(!quiet) toast('Couldn\u2019t refresh: '+S.lastErr,true);
   });
@@ -291,6 +291,7 @@ var IC={
  sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
  auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>',
  sleep:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="stroke:var(--sleep)"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+ feed:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="stroke:var(--feed)"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
  pump:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="stroke:var(--diaper)"><path d="M8 3h8M9 3v3l-2 3v10a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9l-2-3V3"/><path d="M7 12h10"/></svg>',
  more:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="stroke:var(--muted)"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>',
  today:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>',
@@ -419,7 +420,7 @@ function legendHtml(){
   return '<div class="legend"><span><i style="width:9px;height:9px;border-radius:50%;background:var(--feed)"></i>Feed</span><span><i style="width:8px;height:8px;background:var(--diaper);transform:rotate(45deg)"></i>Diaper</span><span><i style="width:16px;height:5px;border-radius:3px;background:var(--sleep)"></i>Sleep</span>'+(wakeWindow()?'<span><i style="width:16px;height:4px;border-radius:2px;background:var(--diaper)"></i>Wake window</span>':'')+'</div>';
 }
 function todayHtml(){
-  var nt=D.timers.nursing, sl=D.timers.sleep, u=U(), ns=nightSleep(), big, first;
+  var nt=D.timers.nursing, sl=D.timers.sleep, u=U(), ns=nightSleep(), big;
   if(nt) big='<button class="bigbtn" data-act="open" data-v="timer" style="background:var(--stopBg)">'+IC.stop+'<span id="live-nb">Nursing '+esc(nt.side)+' · '+mmss(nursingMs())+'</span></button>';
   else if(sl&&ns) big='<button class="bigbtn" data-act="wakefeed" style="background:var(--feedBg)">'+IC.stop+'<span class="t">Woke up &amp; fed '+u.ml+' ml<small>stops sleep, logs the bottle · one tap</small></span></button>';
   else if(sl) big='<button class="bigbtn" data-act="stimer" data-v="sstop" style="background:var(--stopBg)">'+IC.stop+'<span class="t">Woke up<small>stop timer &amp; log the nap</small></span></button>';
@@ -428,20 +429,13 @@ function todayHtml(){
     big='<button class="bigbtn sleepy" data-act="open" data-v="sleep">'+IC.sleep+'<span class="t">'+(even?'Start bedtime':'Start nap')+'<small>due '+dueLbl(dueT,nowW())+'</small></span></button>';
   }
   else big='<button class="bigbtn" data-act="open" data-v="feed" style="background:var(--feedBg)">'+IC.play+'<span class="t">Start feeding<small>'+u.ml+' ml usual</small></span></button>';
-  if(!sl&&!nt&&sleepSoon()) first='<button class="sm out" data-act="open" data-v="feed">'+IC.play+'Feed</button>';
-  else if(sl&&ns) first='<button class="sm" data-act="stimer" data-v="sstop">'+IC.sleep+'Woke only</button>';
-  else if(sl) first='<button class="sm" data-act="open" data-v="sleep">'+IC.sleep+'Wake up</button>';
-  else first='<button class="sm'+(sleepSoon()?' hot':'')+'" data-act="open" data-v="sleep">'+IC.sleep+'Sleep</button>';
   return '<div class="today"><div class="upper"><header><div><h1>'+esc(D.baby&&D.baby.name||'Baby')+'</h1><div class="sub">'+esc(ageText())+' · '+longDate(nowW())+'</div></div>'+
-   '<div class="hr">'+avatarsHtml()+'</div></header>'+
+   '<div class="hr">'+avatarsHtml()+'<button class="av mb" data-act="open" data-v="more" aria-label="More">'+IC.more+'</button></div></header>'+
    '<div class="ringwrap"><div class="ring">'+ringSvg()+'<div class="ctr" id="ctr">'+centerHtml()+'</div></div>'+legendHtml()+'</div>'+
    '<div class="dueline" id="due">'+dueHtml()+'</div></div>'+
    '<div class="lower"><div class="chips3" id="stats">'+statsHtml()+'</div>'+
-   '<div class="quick c"><button class="q" data-act="quick" data-v="pee" style="background:var(--bPee)">'+IC.pee+'Pee</button><button class="q" data-act="quick" data-v="poo" style="background:var(--bPoo)">'+IC.poo+'Poo</button><button class="q" data-act="quick" data-v="both" style="background:var(--bBoth)">'+IC.both+'Both</button>'+
-   '<button class="q" data-act="open" data-v="when" style="background:transparent;border:1px dashed var(--dash)">'+IC.clock+(S.when?'Change':'Earlier')+'</button></div>'+
-   (S.when?'<div class="whenbar"><span>Next log is stamped '+esc(whenLabel())+'</span><button data-act="clearwhen">Clear</button></div>':'')+
    big+
-   '<div class="row3">'+first+'<button class="sm" data-act="open" data-v="pump">'+IC.pump+'Pump</button><button class="sm" data-act="open" data-v="more">'+IC.more+'More</button></div></div></div>';
+   '<div class="quick c4"><button class="q" data-act="open" data-v="diaper" style="background:var(--bPee)">'+IC.pee+'Diaper</button><button class="q" data-act="open" data-v="feed" style="background:var(--bBoth)">'+IC.feed+'Feed</button><button class="q" data-act="open" data-v="pump" style="background:var(--surface)">'+IC.pump+'Pump</button><button class="q'+(sleepSoon()&&!sl?' hot':'')+'" data-act="open" data-v="sleep" style="background:var(--bPoo)">'+IC.sleep+'Sleep</button></div></div></div>';
 }
 function avatarsHtml(){
   return D.names.map(function(n){ return '<button class="av'+(S.who===n?' on':'')+'" data-act="who" data-v="'+esc(n)+'" aria-label="Log as '+esc(n)+'"'+(S.who===n?' aria-pressed="true"':' aria-pressed="false"')+'>'+esc(n.charAt(0).toUpperCase())+'</button>'; }).join('');
@@ -576,6 +570,9 @@ function sheetHtml(){
   if(sh.type==='dup'){
     return h+'<h2 class="sh-h">Log it again?</h2><p class="sh-s">This looks the same as an entry from the last few minutes.</p><div class="dupmsg"><b>'+esc(sh.what.title)+'</b><span>'+esc(sh.what.detail)+' · '+h12(sh.what.t)+(sh.what.by?' · '+esc(sh.what.by):'')+'</span></div><button class="go" data-act="dupyes">Yes, log it again</button><button class="go alt" data-act="close">No, don’t log</button>';
   }
+  if(sh.type==='diaper'){
+    return h+'<h2 class="sh-h">Diaper</h2><p class="sh-s">Pick the time first if it wasn’t just now, then tap what it was.</p>'+whenRow('When')+'<div class="lbl">TAP TO LOG</div><div class="dtiles"><button class="q" data-act="quick" data-v="pee" style="background:var(--bPee)">'+IC.pee+'Pee</button><button class="q" data-act="quick" data-v="poo" style="background:var(--bPoo)">'+IC.poo+'Poo</button><button class="q" data-act="quick" data-v="both" style="background:var(--bBoth)">'+IC.both+'Both</button></div>';
+  }
   if(sh.type==='when'){
     return h+'<h2 class="sh-h">When did it happen?</h2><p class="sh-s">The next Pee, Poo or Both you tap will use this time.</p>'+whenRow('Time')+'<button class="go" data-act="close">Done</button>';
   }
@@ -584,7 +581,7 @@ function sheetHtml(){
     if(sh.mode==='bottle'){
       return h+'<h2 class="sh-h">Bottle feed</h2><p class="sh-s">&nbsp;</p>'+seg+'<div class="lbl">MILK</div>'+chips('milk',[['Formula','Formula'],['Breastmilk','Breast milk']],sh.milk)+'<div class="lbl">AMOUNT</div>'+mlstep(sh.ml,5,500)+chips('ml',[60,90,120,150],sh.ml)+whenRow()+'<button class="go" data-act="logbottle">Log bottle</button>';
     }
-    return h+'<h2 class="sh-h">Breastfeeding</h2><p class="sh-s">Start a timer for the side she’s on. It also shows up for your partner and in Telegram.</p>'+seg+'<div class="two" style="margin-top:14px"><button class="sidebtn" data-act="nstart" data-v="Left">Start Left<small>timer</small></button><button class="sidebtn" data-act="nstart" data-v="Right">Start Right<small>timer</small></button></div>'+
+    return h+'<h2 class="sh-h">Breastfeeding</h2><p class="sh-s">Start a timer for the side she’s on. It also shows up for your partner and in Telegram.</p>'+seg+(D.timers.nursing?'<button class="go" style="margin-top:14px" data-act="open" data-v="timer">Nursing timer is running — open it</button>':'<div class="two" style="margin-top:14px"><button class="sidebtn" data-act="nstart" data-v="Left">Start Left<small>timer</small></button><button class="sidebtn" data-act="nstart" data-v="Right">Start Right<small>timer</small></button></div>')+
       '<div class="lbl">ALREADY FINISHED? LOG IT</div>'+chips('nside',[['Left','Left'],['Right','Right'],['Unknown','Not sure']],sh.nside)+stepper('nmin',' min',1,1,120,sh.nmin)+whenRow('Started')+'<button class="go alt" data-act="lognursing">Log nursing</button>';
   }
   if(sh.type==='timer'){
@@ -595,7 +592,7 @@ function sheetHtml(){
   }
   if(sh.type==='sleep'){
     var s=D.timers.sleep;
-    if(s) return h+'<h2 class="sh-h">Sleeping</h2><p class="sh-s">Since '+h12(s.startT)+' · started by '+esc(s.by)+'</p><div class="timer" id="live-st">'+dur((nowW()-s.startT)/60000)+'</div><button class="go" data-act="stimer" data-v="sstop">Woke up — stop &amp; log</button><button class="go bad" data-act="stimer" data-v="scancel">Cancel (don’t log)</button>';
+    if(s) return h+'<h2 class="sh-h">Sleeping</h2><p class="sh-s">Since '+h12(s.startT)+' · started by '+esc(s.by)+'</p><div class="timer" id="live-st">'+dur((nowW()-s.startT)/60000)+'</div><button class="go" data-act="stimer" data-v="sstop">Woke up — stop &amp; log</button><button class="go alt" data-act="open" data-v="pastsleep">Log a past sleep</button><button class="go bad" data-act="stimer" data-v="scancel">Cancel (don’t log)</button>';
     return h+'<h2 class="sh-h">Sleep</h2><p class="sh-s">Start the timer when she falls asleep.</p><div class="lbl">FELL ASLEEP</div>'+chips('smins',[[0,'Just now'],[10,'10 min ago'],[20,'20 min ago'],[30,'30 min ago'],[60,'1 hour ago']],sh.smins)+'<button class="go" data-act="stimer" data-v="sstart">Start sleep timer</button><button class="go alt" data-act="open" data-v="pastsleep">Log a sleep that already ended</button>';
   }
   if(sh.type==='pastsleep'){
@@ -617,7 +614,7 @@ function sheetHtml(){
       '<button class="go" data-act="savetargets">Save targets</button>';
   }
   if(sh.type==='more'){
-    return h+'<h2 class="sh-h">More</h2><p class="sh-s">&nbsp;</p><div class="two"><button class="sidebtn" data-act="open" data-v="feed">Log a feed</button><button class="sidebtn" data-act="open" data-v="weight">Weight</button><button class="sidebtn" data-act="open" data-v="vaccine">Vaccine</button><button class="sidebtn" data-act="open" data-v="pastsleep">Past sleep</button><button class="sidebtn" data-act="open" data-v="targets">Targets</button><button class="sidebtn" data-act="theme">Theme: '+(S.pref==='auto'?'Auto':S.pref==='day'?'Day':'Night')+'</button>'+(D.sheetUrl?'<a class="sidebtn" style="text-decoration:none;color:inherit" href="'+esc(D.sheetUrl)+'" target="_blank" rel="noopener">Open the sheet</a>':'')+'</div>';
+    return h+'<h2 class="sh-h">More</h2><p class="sh-s">&nbsp;</p><div class="two"><button class="sidebtn" data-act="open" data-v="weight">Weight</button><button class="sidebtn" data-act="open" data-v="vaccine">Vaccine</button><button class="sidebtn" data-act="open" data-v="targets">Targets</button><button class="sidebtn" data-act="theme">Theme: '+(S.pref==='auto'?'Auto':S.pref==='day'?'Day':'Night')+'</button>'+(D.sheetUrl?'<a class="sidebtn" style="text-decoration:none;color:inherit" href="'+esc(D.sheetUrl)+'" target="_blank" rel="noopener">Open the sheet</a>':'')+'</div>';
   }
   if(sh.type==='detail'){
     var e=sh.e, x=descr(e), f='';
@@ -641,6 +638,7 @@ function sheetHtml(){
 function openSheet(type,extra){
   var sh=Object.assign({type:type},extra||{});
   var lb=D&&D.lastBottle||{ml:90,milk:'Formula'}, lp=D&&D.lastPump||{ml:80,side:''};
+  if(type==='diaper'||type==='feed'||type==='pump'||type==='weight') S.when=null;   /* each sheet starts on Now */
   if(type==='feed'){ sh.mode=sh.mode||'bottle'; sh.milk=lb.milk||'Formula'; sh.ml=lb.ml||90; sh.nside='Unknown'; sh.nmin=10; }
   if(type==='pump'){ sh.ml=lp.ml||80; sh.side=lp.side||''; }
   if(type==='sleep'){ sh.smins=0; }
@@ -671,7 +669,7 @@ function fitRing(){
   m.classList.remove('cmp');
   if(S.tab!=='today'||!D){ m.style.setProperty('--s',1); return; }
   var tdy=m.querySelector('.today'); if(tdy) tdy.style.minHeight=(m.clientHeight-(parseFloat(getComputedStyle(m).paddingBottom)||0))+'px';
-  var MAX=1.12; m.style.setProperty('--s',MAX);
+  var MAX=Math.min(1.18,Math.max(.8,(m.clientWidth-40)/300)); m.style.setProperty('--s',MAX);
   var over=m.scrollHeight-m.clientHeight; if(over<=0) return;
   var s=(292*MAX-over)/292;
   if(s<.64){ m.classList.add('cmp'); m.style.setProperty('--s',MAX); over=m.scrollHeight-m.clientHeight; s=(292*MAX-over)/292; }
@@ -716,6 +714,14 @@ function fakeEntry(p){
 function endSleepLocal(){
   var s=D.timers.sleep; if(!s) return; var now=nowW(), min=Math.round((now-s.startT)/60000); D.timers.sleep=null;
   if(min>=1){ D.entries.unshift({id:'tmps'+Date.now(),tab:'',idx:0,key:'',t:s.startT,endT:now,min:min,by:S.who||'',note:'',type:'sleep'}); D.entries.sort(function(a,b){return b.t-a.t;}); }
+}
+/* Stop & log / Switch / Cancel: freeze the nursing timer here and now and draw the feed it will become, until the server's copy arrives */
+function endNursingLocal(a){
+  var t=D.timers.nursing; if(!t) return; var ms=nursingMs(), now=nowW(); D.timers.nursing=null;
+  if(a==='ncancel') return;
+  if(ms<20000) return;   /* under 20 s the server logs nothing and does not switch either */
+  D.entries.unshift({id:'tmpn'+Date.now(),tab:'',idx:0,key:'',t:t.startT,min:Math.max(1,Math.round(ms/60000)),side:t.side,by:t.by||S.who||'',note:'',type:'nursing'}); D.entries.sort(function(a,b){return b.t-a.t;});
+  if(a==='nswitch') D.timers.nursing={side:t.side==='Left'?'Right':'Left',by:S.who||'',elapsedMs:-(Date.now()-D.fetchedAt),paused:false,startT:now};
 }
 function whenPayload(){ var w=S.when; if(!w) return {}; if(w.mins) return {minsAgo:w.mins}; if(w.time) return {date:w.date,time:w.time}; return {}; }
 function logMsg(p){
@@ -781,8 +787,8 @@ var A = {
   nstart:function(el){ var side=el.dataset.v;
     write('appTimer',['nstart',side],{lite:true,optimistic:function(){ D.timers.nursing={side:side,by:S.who||'',elapsedMs:-(Date.now()-D.fetchedAt),paused:false,startT:nowW()}; },msg:function(){return 'Timer started · '+side;},undo:false});
     if(D.timers.nursing) openSheet('timer'); },
-  ntimer:function(el){ var a=el.dataset.v, lt=(a==='npause'||a==='nresume'), nt=D.timers.nursing;
-    write('appTimer',[a],{lite:lt,optimistic:lt&&nt?function(){ var cur=nursingMs(); if(a==='npause'){ nt.elapsedMs=cur; nt.paused=true; } else { nt.paused=false; nt.elapsedMs=cur-(Date.now()-D.fetchedAt); } }:null,closeSheet:a!=='npause'&&a!=='nresume'&&a!=='nswitch',msg:function(r){return a==='ncancel'?'Timer cancelled':(r.text||'Done').replace(/^[^A-Za-z0-9]+/,'');},undo:a==='nstop'}).then(function(){ if(S.sheet&&S.sheet.type==='timer') reSheet(); }); },
+  ntimer:function(el){ var a=el.dataset.v, nt=D.timers.nursing, lt=!!nt;
+    write('appTimer',[a],{lite:lt,optimistic:lt?function(){ var cur=nursingMs(); if(a==='npause'){ nt.elapsedMs=cur; nt.paused=true; } else if(a==='nresume'){ nt.paused=false; nt.elapsedMs=cur-(Date.now()-D.fetchedAt); } else endNursingLocal(a); }:null,closeSheet:a!=='npause'&&a!=='nresume'&&a!=='nswitch',msg:function(r){return a==='ncancel'?'Timer cancelled':(r.text||'Done').replace(/^[^A-Za-z0-9]+/,'');},undo:a==='nstop'}).then(function(){ if(S.sheet&&S.sheet.type==='timer') reSheet(); }); },
   stimer:function(el){ var a=el.dataset.v, sm=a==='sstart'?((S.sheet&&S.sheet.smins)||0):0;
     write('appTimer',[a,sm],{lite:true,optimistic:function(){ if(a==='sstart') D.timers.sleep={startT:nowW()-sm*60000,by:S.who||''}; else if(a==='sstop') endSleepLocal(); else D.timers.sleep=null; },msg:function(r){return a==='sstart'?'Sleep timer started':a==='scancel'?'Sleep timer cancelled':(r.text||'Logged').replace(/^[^A-Za-z0-9]+/,'');},undo:a==='sstop'}); },
   detail:function(el){
